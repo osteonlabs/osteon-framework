@@ -1,0 +1,11 @@
+{
+  "osteon-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "git -c alias.osteon=\"!sh ./hooks/agy-session-start.sh\" osteon",
+        "timeout": 25
+      }
+    ]
+  }
+}

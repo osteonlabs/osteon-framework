@@ -1,0 +1,13 @@
+<!-- OSTEON-ADAPTER:START -->
+## OSTEON Framework Adapter (Codex)
+
+When a workspace (or any ancestor directory up to the repository root) contains `MANIFEST.yaml` with a top-level `bone_version:` key, treat it as a **BONE** knowledge repository and follow `CLAUDE.md` at the BONE root:
+
+1. **Session start check**: Before substantive work in a BONE, run the session-start pull and decay check once:
+   - macOS/Linux: `sh "{{OSTEON_HOME}}/hooks/codex-session-start.sh"`
+   - Windows: `git -c alias.osteon="!sh '{{OSTEON_HOME}}/hooks/codex-session-start.sh'" osteon`
+2. **Load order**: Read `CLAUDE.md` (L1 constitution), then `MANIFEST.yaml`, then `.claude/skills/<prefix>-context/SKILL.md`, then only the task-specific skill needed. Never copy `CLAUDE.md` rules into `AGENTS.md` (OSTEON invariant R1: one owner per fact; reference, never copy).
+3. **Skill mapping (`/osteon:<name>`)**: References to `/osteon:<name>` map to the installed `<name>` skill under `{{SKILLS_DIR}}/<name>/SKILL.md`.
+4. **Paths and environment**: `${CLAUDE_PLUGIN_ROOT}` resolves to `{{OSTEON_HOME}}`. Export `BONE_T0_ROOT="{{SKILLS_DIR}}"` and `BONE_ROOT` (the BONE root) when running `.claude/hooks/tier-lint.sh`. On Windows, run POSIX `.sh` scripts via Git's shell (`"C:/Program Files/Git/bin/sh.exe" <script>` or `git -c alias.run="!sh <script>" run`).
+5. **Curation and delegation**: In `bone-curator`, present each proposed item for independent human approval (numbered list or user prompt) and apply only approved items. In `osteon-single-session-ossification` and `osteon-ossification-plan-implementor`, delegate work via Codex subagents while keeping the main session responsible for merging and final verification.
+<!-- OSTEON-ADAPTER:END -->
