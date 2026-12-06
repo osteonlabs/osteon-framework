@@ -90,13 +90,27 @@ extract_candidates() {
   '
 }
 
+find_bone_upward() {
+  _d="$1"
+  while [ -n "$_d" ]; do
+    if [ -d "$_d" ] && [ -f "$_d/MANIFEST.yaml" ] && grep -q '^bone_version:' "$_d/MANIFEST.yaml" 2>/dev/null; then
+      CDPATH='' cd -- "$_d" 2>/dev/null && pwd && return 0
+      printf '%s\n' "$_d"
+      return 0
+    fi
+    _parent=$(dirname "$_d")
+    [ "$_parent" = "$_d" ] && break
+    _d="$_parent"
+  done
+  return 1
+}
+
 P=""
 CANDIDATES=$(extract_candidates "$IN" 2>/dev/null || true)
 if [ -n "$CANDIDATES" ]; then
   while IFS= read -r cand; do
     [ -n "$cand" ] || continue
-    if [ -d "$cand" ] && [ -f "$cand/MANIFEST.yaml" ] && grep -q '^bone_version:' "$cand/MANIFEST.yaml" 2>/dev/null; then
-      P=$(CDPATH='' cd -- "$cand" 2>/dev/null && pwd) || P="$cand"
+    if P=$(find_bone_upward "$cand"); then
       break
     fi
   done <<EOF
@@ -108,8 +122,7 @@ fi
 if [ -z "$P" ]; then
   for cand in "${BONE_ROOT:-}" "${CLAUDE_PROJECT_DIR:-}" "$PWD"; do
     [ -n "$cand" ] || continue
-    if [ -d "$cand" ] && [ -f "$cand/MANIFEST.yaml" ] && grep -q '^bone_version:' "$cand/MANIFEST.yaml" 2>/dev/null; then
-      P=$(CDPATH='' cd -- "$cand" 2>/dev/null && pwd) || P="$cand"
+    if P=$(find_bone_upward "$cand"); then
       break
     fi
   done

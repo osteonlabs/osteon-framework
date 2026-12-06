@@ -45,8 +45,14 @@ $OsteonSkills = @(
 
 if ($Uninstall) {
     if ($Target -eq "codex") {
-        foreach ($s in $OsteonSkills) {
-            $sp = Join-Path $Dir "skills\$s"
+        $skillsManifest = Join-Path $Dir "osteon\.installed-skills"
+        $skillsToRemove = if (Test-Path $skillsManifest) {
+            Get-Content $skillsManifest | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        } else {
+            $OsteonSkills
+        }
+        foreach ($s in $skillsToRemove) {
+            $sp = Join-Path $Dir "skills\$($s.Trim())"
             if (Test-Path $sp) { Remove-Item -Recurse -Force $sp }
         }
         $oh = Join-Path $Dir "osteon"

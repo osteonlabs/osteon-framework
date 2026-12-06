@@ -76,9 +76,17 @@ OSTEON_SKILLS="bone-adr bone-contract bone-curator bone-git bone-init bone-onboa
 
 if [ "$UNINSTALL" -eq 1 ]; then
   if [ "$TARGET" = "codex" ]; then
-    for sname in $OSTEON_SKILLS; do
-      rm -rf "$DEST/skills/$sname"
-    done
+    SKILLS_FILE="$DEST/osteon/.installed-skills"
+    if [ -f "$SKILLS_FILE" ]; then
+      while IFS= read -r sname; do
+        [ -n "$sname" ] || continue
+        rm -rf "$DEST/skills/$sname"
+      done < "$SKILLS_FILE"
+    else
+      for sname in $OSTEON_SKILLS; do
+        rm -rf "$DEST/skills/$sname"
+      done
+    fi
     rm -rf "$DEST/osteon"
     if [ -f "$DEST/AGENTS.md" ]; then
       TMP_AGENTS=$(mktemp "${TMPDIR:-/tmp}/osteon-uninstall.XXXXXX")

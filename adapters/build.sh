@@ -75,8 +75,9 @@ adapt_bone_init() {
   _src="$1"
   _dst="$2"
   _root_expr="$3"
-  LC_ALL=C awk -v root_expr="$_root_expr" '
-    BEGIN { in_fm = 0; fm_done = 0 }
+  LC_ALL=C awk -v root_raw="$_root_expr" '
+    function escape_gsub(s) { gsub(/&/, "\\\\&", s); return s }
+    BEGIN { in_fm = 0; fm_done = 0; root_esc = escape_gsub(root_raw) }
     NR == 1 && /^---[[:space:]]*$/ { in_fm = 1; print "---"; next }
     in_fm && /^---[[:space:]]*$/ { in_fm = 0; fm_done = 1; print "---"; next }
     in_fm {
@@ -84,12 +85,12 @@ adapt_bone_init() {
       print; next
     }
     {
-      gsub(/\$\{CLAUDE_PLUGIN_ROOT\}/, root_expr)
+      gsub(/\$\{CLAUDE_PLUGIN_ROOT\}/, root_esc)
       print
     }
     END {
       print ""
-      print "- CONTEXT (Windows / cross-platform): if `sh` is not directly on `PATH`, run `bone-init.sh` with `git -c alias.run=\"!sh '"'"'" root_expr "/scaffold/bone-init.sh'"'"'\" run ...`."
+      print "- CONTEXT (Windows / cross-platform): if `sh` is not directly on `PATH`, run `bone-init.sh` with `git -c alias.run=\"!sh '"'"'" root_raw "/scaffold/bone-init.sh'"'"'\" run ...`."
     }
   ' "$_src" | LC_ALL=C tr -d '\r' > "$_dst"
 }
@@ -98,8 +99,9 @@ mkdir -p "$OUT_DIR"
 
 case "$TARGET" in
   antigravity)
-    rm -rf "$OUT_DIR"
-    mkdir -p "$OUT_DIR"
+    # Replace only OSTEON-owned paths; never wipe unrelated files in $OUT_DIR.
+    rm -rf "$OUT_DIR/skills" "$OUT_DIR/scaffold" "$OUT_DIR/hooks" "$OUT_DIR/rules"
+    rm -f "$OUT_DIR/plugin.json" "$OUT_DIR/hooks.json" "$OUT_DIR/assets/logo.png"
     ADAPTER_SRC="$ROOT/adapters/antigravity"
     [ -d "$ADAPTER_SRC" ] || die "missing adapter directory $ADAPTER_SRC"
 
@@ -162,13 +164,17 @@ case "$TARGET" in
 
     mkdir -p "$OUT_DIR/skills" "$OSTEON_HOME/hooks"
 
-    # Install/refresh only OSTEON's 15 skills; never touch user-owned skills.
+    # Install/refresh only OSTEON's skills and record them for dynamic uninstall.
+    MANIFEST_SKILLS="$OSTEON_HOME/.installed-skills"
+    : > "$MANIFEST_SKILLS"
     for sd in "$SRC_PLUGIN/skills"/*/; do
       [ -d "$sd" ] || continue
       sname=$(basename "${sd%/}")
       rm -rf "$OUT_DIR/skills/$sname"
       cp -R "${sd%/}" "$OUT_DIR/skills/$sname"
+      printf '%s\n' "$sname" >> "$MANIFEST_SKILLS"
     done
+    strip_cr "$MANIFEST_SKILLS"
     adapt_bone_init "$SRC_PLUGIN/skills/bone-init/SKILL.md" "$OUT_DIR/skills/bone-init/SKILL.md" "$OSTEON_HOME"
     find "$OUT_DIR/skills" -type f \( -name '*.sh' -o -name '*.py' \) | while IFS= read -r kf; do
       strip_cr "$kf"
@@ -191,7 +197,9 @@ case "$TARGET" in
     # Idempotently insert/update the OSTEON block inside AGENTS.md, preserving user rules.
     BLOCK_TMP=$(mktemp "${TMPDIR:-/tmp}/osteon-codex-block.XXXXXX")
     AGENTS_TMP=$(mktemp "${TMPDIR:-/tmp}/osteon-codex-agents.XXXXXX")
-    LC_ALL=C awk -v home="$OSTEON_HOME" -v sdir="$SKILLS_DIR" '
+    LC_ALL=C awk -v home_raw="$OSTEON_HOME" -v sdir_raw="$SKILLS_DIR" '
+      function escape_gsub(s) { gsub(/&/, "\\\\&", s); return s }
+      BEGIN { home = escape_gsub(home_raw); sdir = escape_gsub(sdir_raw) }
       {
         gsub(/\{\{OSTEON_HOME\}\}/, home)
         gsub(/\{\{SKILLS_DIR\}\}/, sdir)
@@ -219,8 +227,9 @@ case "$TARGET" in
     ;;
 
   agents)
-    rm -rf "$OUT_DIR"
-    mkdir -p "$OUT_DIR"
+    # Replace only OSTEON-owned paths; never wipe unrelated files in $OUT_DIR.
+    rm -rf "$OUT_DIR/scaffold"
+    mkdir -p "$OUT_DIR/skills"
     if [ -n "$PLUGIN_ROOT" ]; then
       RESOLVED_ROOT="$PLUGIN_ROOT"
     else
@@ -233,7 +242,12 @@ case "$TARGET" in
       chmod +x "$sf"
     done
 
-    cp -R "$SRC_PLUGIN/skills" "$OUT_DIR/skills"
+    for sd in "$SRC_PLUGIN/skills"/*/; do
+      [ -d "$sd" ] || continue
+      sname=$(basename "${sd%/}")
+      rm -rf "$OUT_DIR/skills/$sname"
+      cp -R "${sd%/}" "$OUT_DIR/skills/$sname"
+    done
     adapt_bone_init "$SRC_PLUGIN/skills/bone-init/SKILL.md" "$OUT_DIR/skills/bone-init/SKILL.md" "$RESOLVED_ROOT"
 
     cat > "$OUT_DIR/AGENTS.md" <<EOF

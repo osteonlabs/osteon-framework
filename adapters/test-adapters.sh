@@ -29,27 +29,32 @@ AGY_OUT="$TMP/agy-osteon"
 CODEX_OUT="$TMP/codex-home"
 AGENTS_OUT="$TMP/agents-osteon"
 
-# 1. Build all three targets (and verify codex preserves pre-existing user files)
-mkdir -p "$CODEX_OUT/skills/my-custom-skill"
+# 1. Build all three targets (and verify non-destructive behavior on existing files)
+mkdir -p "$AGY_OUT" "$AGENTS_OUT" "$CODEX_OUT/skills/my-custom-skill"
+printf 'keep-agy\n' > "$AGY_OUT/.sentinel"
+printf 'keep-agents\n' > "$AGENTS_OUT/.sentinel"
 printf 'custom skill\n' > "$CODEX_OUT/skills/my-custom-skill/SKILL.md"
 printf '# User Global Rules\n\nKeep tests fast.\n' > "$CODEX_OUT/AGENTS.md"
 printf 'secret = true\n' > "$CODEX_OUT/auth.json"
 
 sh "$ROOT/adapters/build.sh" --target antigravity --out "$AGY_OUT" --plugin-root "$AGY_OUT" >/dev/null
-ok "build antigravity target"
+[ -f "$AGY_OUT/.sentinel" ] || fail "antigravity build wiped pre-existing file in OUT_DIR"
+ok "build antigravity target non-destructively"
 
 sh "$ROOT/adapters/build.sh" --target codex --out "$CODEX_OUT" --plugin-root "$CODEX_OUT" >/dev/null
 # Re-run build to verify idempotent AGENTS.md block replacement
 sh "$ROOT/adapters/build.sh" --target codex --out "$CODEX_OUT" --plugin-root "$CODEX_OUT" >/dev/null
 [ -f "$CODEX_OUT/skills/my-custom-skill/SKILL.md" ] || fail "codex build deleted existing user skill"
 [ -f "$CODEX_OUT/auth.json" ] || fail "codex build deleted auth.json"
+[ -f "$CODEX_OUT/osteon/.installed-skills" ] || fail "missing codex .installed-skills manifest"
 grep -q 'Keep tests fast\.' "$CODEX_OUT/AGENTS.md" || fail "codex build erased existing AGENTS.md content"
 [ "$(grep -c 'OSTEON-ADAPTER:START' "$CODEX_OUT/AGENTS.md")" -eq 1 ] || fail "codex AGENTS.md block duplicated"
 [ -x "$CODEX_OUT/osteon/hooks/codex-session-start.sh" ] || [ -f "$CODEX_OUT/osteon/hooks/codex-session-start.sh" ] || fail "missing codex-session-start.sh"
 ok "build codex target idempotently while preserving user files"
 
 sh "$ROOT/adapters/build.sh" --target agents --out "$AGENTS_OUT" --plugin-root "$AGENTS_OUT" >/dev/null
-ok "build agents target"
+[ -f "$AGENTS_OUT/.sentinel" ] || fail "agents build wiped pre-existing file in OUT_DIR"
+ok "build agents target non-destructively"
 
 [ -f "$AGY_OUT/plugin.json" ] || fail "missing plugin.json"
 [ -f "$AGY_OUT/hooks.json" ] || fail "missing hooks.json"
@@ -150,13 +155,25 @@ WIN_PATH=$(printf '%s' "$BONE_DIR" | sed 's|/|\\\\|g')
 BONE_JSON=$(printf '{"workspacePaths":["%s"],"cwd":"%s","hookEventName":"SessionStart"}' "$WIN_PATH" "$WIN_PATH")
 OUT_INIT=$(cd "$AGY_OUT" && printf '%s' "$BONE_JSON" | git -c alias.osteon="!sh ./hooks/agy-session-start.sh" osteon)
 
-"$PY" - "$OUT_INIT" <<'PY' || fail f"invalid SessionStart JSON for uninitialised BONE: {OUT_INIT}"
+"$PY" - "$OUT_INIT" <<'PY' || fail "invalid SessionStart JSON for uninitialised BONE: $OUT_INIT"
 import json, sys
 d = json.loads(sys.argv[1])
 msg = d["injectSteps"][0]["systemMessage"]["systemMessage"]
 assert "uninitialised" in msg or "CDI not computable" in msg, msg
 PY
 ok "SessionStart hook reports uninitialised state in injectSteps JSON"
+
+# 5b. Verify upward BONE detection when cwd/workspacePath is a subdirectory of a BONE
+SUB_PATH=$(printf '%s/docs/adr' "$BONE_DIR" | sed 's|/|\\\\|g')
+SUB_JSON=$(printf '{"workspacePaths":["%s"],"cwd":"%s","hookEventName":"SessionStart"}' "$SUB_PATH" "$SUB_PATH")
+OUT_SUB=$(cd "$AGY_OUT" && printf '%s' "$SUB_JSON" | git -c alias.osteon="!sh ./hooks/agy-session-start.sh" osteon)
+"$PY" - "$OUT_SUB" <<'PY' || fail "failed upward BONE detection from subdirectory: $OUT_SUB"
+import json, sys
+d = json.loads(sys.argv[1])
+msg = d["injectSteps"][0]["systemMessage"]["systemMessage"]
+assert "uninitialised" in msg or "CDI not computable" in msg, msg
+PY
+ok "SessionStart hook detects BONE from subdirectory (upward walk)"
 
 # 6. Seal baseline -> SessionStart must be silent ({})
 BONE_ROOT="$BONE_DIR" sh "$BONE_DIR/.claude/hooks/cdi.sh" --seal >/dev/null
@@ -168,7 +185,7 @@ ok "SessionStart hook is silent ({}) when baseline is sealed and clean"
 printf '\nUpdated runtime note.\n' >> "$BONE_DIR/docs/state/2026-12-05-runtime.md"
 OUT_DECAY=$(cd "$AGY_OUT" && printf '%s' "$BONE_JSON" | git -c alias.osteon="!sh ./hooks/agy-session-start.sh" osteon)
 
-"$PY" - "$OUT_DECAY" <<'PY' || fail f"expected decay warning, got: {OUT_DECAY}"
+"$PY" - "$OUT_DECAY" <<'PY' || fail "expected decay warning, got: $OUT_DECAY"
 import json, sys
 d = json.loads(sys.argv[1])
 msg = d["injectSteps"][0]["systemMessage"]["systemMessage"]
