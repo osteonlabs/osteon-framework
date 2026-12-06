@@ -1,6 +1,6 @@
 # OSTEON
 
-A Claude Code plugin for the OSTEON framework.
+A Claude Code plugin for the OSTEON framework, with adapters for Antigravity, Codex, and `AGENTS.md`-compatible agents.
 
 Agentic development made code cheap. Correct context is now the expensive part. OSTEON gives
 context the same discipline code already has: version control, review gates, decay detection
@@ -24,7 +24,7 @@ the running system as last verified, and the project's own skills.
 
 ## Prerequisites
 
-- Claude Code with plugin support.
+- Claude Code with plugin support (or Antigravity, OpenAI Codex, or an `AGENTS.md`-compatible agent when installing via [`adapters/`](adapters/README.md)).
 - `git`, and a POSIX shell with the usual utilities: the ones POSIX defines (among them `sed`,
   `grep`, `awk`, `find` and `ps`), plus `mktemp` and `date` with `+%s`. The scaffold and every hook
   are POSIX `sh` with no other dependency. The session-start pull is tested on macOS with git 2.31,
@@ -46,6 +46,30 @@ To try it without installing, from a clone of this repository:
 claude --plugin-dir ./plugins/osteon
 ```
 
+### Other agents (Antigravity, Codex, `AGENTS.md`)
+
+An adapter in [`adapters/`](adapters/README.md) packages the same 15 skills, scaffold, and
+session-start checks without duplicating content:
+
+- **Antigravity (macOS / Linux):**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/osteonlabs/osteon-framework/main/adapters/install.sh | sh
+  ```
+- **Antigravity (Windows PowerShell):**
+  ```powershell
+  irm https://raw.githubusercontent.com/osteonlabs/osteon-framework/main/adapters/install.ps1 | iex
+  ```
+- **Codex (macOS / Linux, installs into `~/.codex`):**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/osteonlabs/osteon-framework/main/adapters/install.sh | sh -s -- --target codex
+  ```
+- **Generic `AGENTS.md`-compatible agents (Cursor, OpenCode, etc.):**
+  ```sh
+  sh adapters/install.sh --target agents --local .
+  ```
+
+When using an adapter instead of Claude Code, replace `/osteon:<name>` with the bare skill name (for example `/bone-init`, `bone-curator`, or `bone-onboard`, or a natural-language request naming the skill). See [adapters/README.md](adapters/README.md) for equivalent commands, local builds, and verification.
+
 ## Start a BONE
 
 1. Run `/osteon:bone-init` with a project name, a short skill prefix and an empty target
@@ -57,13 +81,14 @@ claude --plugin-dir ./plugins/osteon
 
    The skill can also ask you for them. It creates the repository, makes the genesis commit and
    prints numbered next steps. Nothing is pushed; add `--remote <url>` to set `origin`.
-2. Open Claude Code in the new directory. The decay check runs at session start. On a fresh
-   scaffold it reports the state `uninitialised`; that reading is correct until the knowledge
-   base has real content and a sealed baseline.
+2. Open the new directory in Claude Code (or in Antigravity / Codex when using `adapters/`). The
+   decay check runs at session start. On a fresh scaffold it reports the state `uninitialised`;
+   that reading is correct until the knowledge base has real content and a sealed baseline.
 3. Work the printed next steps: fill `MANIFEST.yaml`, write the first state records, open a
-   decision record for each live question, then run `/osteon:bone-curator` for the first
-   curation pass.
-4. Returning to the project later, or onboarding someone new: `/osteon:bone-onboard`.
+   decision record for each live question, then run `/osteon:bone-curator` (or `bone-curator` in
+   other agents) for the first curation pass.
+4. Returning to the project later, or onboarding someone new: `/osteon:bone-onboard` (or
+   `bone-onboard`).
 
 ## The session-start pull
 
@@ -122,7 +147,7 @@ bring `origin/HEAD` up to date, and the session then pulls once it is on the new
 
 ## The skills
 
-Starting and operating a BONE:
+Starting and operating a BONE (invoke as `/osteon:<name>` in Claude Code, or by `<name>` / `/<name>` in Antigravity and Codex):
 
 | Skill | Use it to |
 |---|---|
